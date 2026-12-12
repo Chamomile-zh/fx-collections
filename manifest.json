@@ -1,20 +1,27 @@
 {
   "manifest_version": 3,
   "name": "简易集锦",
-  "version": "1.0",
+  "version": "1.1",
   "description": "类似 Edge 集锦的侧边栏网页合集工具",
-  "permissions": ["storage", "tabs","theme"],
+  "icons": {
+    "48": "icon.png",
+    "96": "icon.png",
+    "128": "icon.png"
+  },
+  "permissions": ["storage", "tabs", "theme"],
   "action": {
+    "default_icon": "icon.png",
     "default_title": "打开/关闭集锦"
   },
   "sidebar_action": {
+    "default_icon": "icon.png",
     "default_title": "我的集锦",
     "default_panel": "sidebar.html"
   },
   "background": {
     "scripts": ["background.js"]
   },
-"browser_specific_settings": {
+  "browser_specific_settings": {
     "gecko": {
       "id": "my-collections-rui@example.com",
       "strict_min_version": "140.0",

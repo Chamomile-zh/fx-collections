@@ -1,33 +1,41 @@
 :root {
   color-scheme: light dark;
-  --bg: #f5f6f8;
+  --bg: #f5f6f9;
   --card-bg: #ffffff;
   --text: #15141a;
   --text-muted: #5b5b66;
-  --border: #d7d7db;
+  --border: #dcdce2;
   --accent: #0060df;
   --accent-hover: #0250bb;
   --accent-text: #ffffff;
-  --btn-secondary: #e4e7ec;
-  --btn-secondary-hover: #d0d5dd;
-  --danger-bg: rgba(217, 45, 32, 0.14);
+  --btn-secondary: #e5e8ee;
+  --btn-secondary-hover: #d3d8e2;
+  --danger-bg: rgba(217, 45, 32, 0.13);
   --danger-text: #d92d20;
+  --success-bg: rgba(16, 185, 129, 0.14);
+  --success-text: #059669;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-card-hover: 0 6px 14px rgba(15, 23, 42, 0.08);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #1c1b22;
-    --card-bg: #2b2a33;
+    --card-bg: #282731;
     --text: #fbfbfe;
-    --text-muted: #afafb8;
-    --border: #42414d;
+    --text-muted: #a6a6b2;
+    --border: #3d3c49;
     --accent: #00ddff;
-    --accent-hover: #80ebff;
+    --accent-hover: #70e8ff;
     --accent-text: #15141a;
-    --btn-secondary: #383742;
-    --btn-secondary-hover: #4a4957;
+    --btn-secondary: #353440;
+    --btn-secondary-hover: #464554;
     --danger-bg: rgba(255, 132, 139, 0.18);
     --danger-text: #ff848b;
+    --success-bg: rgba(52, 211, 153, 0.18);
+    --success-text: #34d399;
+    --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.22);
+    --shadow-card-hover: 0 6px 16px rgba(0, 0, 0, 0.36);
   }
 }
 
@@ -38,45 +46,142 @@
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   background: var(--bg);
   color: var(--text);
-  padding: 12px;
-  font-size: 14px;
+  padding: 0 12px 18px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  overflow-x: hidden;
+  user-select: none;
 }
 
 .hidden {
-  display: none;
+  display: none !important;
+}
+
+.svg-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+/* 顶部毛玻璃吸顶区 */
+.top-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin: 0 -12px 10px;
+  padding: 12px 12px 11px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
 }
 
 .header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+}
+
+.detail-header {
+  justify-content: flex-start;
+}
+
+.brand-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.brand-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+  flex-shrink: 0;
 }
 
 .header h2 {
-  font-size: 16px;
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.detail-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.detail-color-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--detail-color, var(--accent)) 22%, transparent);
+}
+
+.count-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--text) 7%, var(--bg));
+  padding: 2px 7.5px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* 新建合集输入栏 */
 .create-box {
   display: flex;
   gap: 6px;
-  margin-bottom: 14px;
+}
+
+.input-wrapper {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.color-dot-btn {
+  position: absolute;
+  left: 9px;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--selected-color, var(--accent));
+  border: 2px solid color-mix(in srgb, var(--card-bg) 75%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--selected-color, var(--accent)) 45%, transparent);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.color-dot-btn:hover {
+  background: var(--selected-color, var(--accent));
+  transform: scale(1.16);
 }
 
 .create-box input {
-  flex: 1;
-  padding: 7px 10px;
+  width: 100%;
+  padding: 7.5px 10px 7.5px 30px;
   background: var(--card-bg);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 8px;
+  font-size: 13px;
   outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .create-box input::placeholder {
@@ -85,39 +190,91 @@ body {
 
 .create-box input:focus {
   border-color: var(--accent);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
+/* 按钮通用样式 */
 button {
   cursor: pointer;
   border: none;
-  border-radius: 6px;
-  padding: 7px 12px;
+  border-radius: 8px;
+  padding: 7px 11px;
   background: var(--accent);
   color: var(--accent-text);
   font-size: 13px;
   font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: background-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
 }
 
 button:hover {
   background: var(--accent-hover);
 }
 
+button:active {
+  transform: scale(0.97);
+}
+
+.submit-btn {
+  flex-shrink: 0;
+  padding: 7px 11px;
+}
+
 .primary-btn {
   width: 100%;
-  margin-bottom: 14px;
-  padding: 9px;
+  padding: 8.5px 12px;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 .icon-btn {
   background: var(--btn-secondary);
   color: var(--text);
-  padding: 5px 9px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  flex-shrink: 0;
 }
 
 .icon-btn:hover {
   background: var(--btn-secondary-hover);
 }
 
+/* 视图切换微动效 */
+@keyframes viewSlideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes viewSlideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.view-enter-right {
+  animation: viewSlideInRight 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.view-enter-left {
+  animation: viewSlideInLeft 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 卡片列表与通用卡片 */
 .card-list {
   display: flex;
   flex-direction: column;
@@ -125,22 +282,165 @@ button:hover {
 }
 
 .card {
+  position: relative;
   background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+  border-radius: 10px;
+  padding: 10px 11px;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   cursor: pointer;
-  transition: border-color 0.15s;
+  box-shadow: var(--shadow-card);
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.16s ease;
 }
 
 .card:hover {
-  border-color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-card-hover);
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
 }
 
+.card:active {
+  transform: translateY(0);
+}
+
+/* 合集卡片专属层级样式 */
+.collection-card {
+  padding-left: 13px;
+  overflow: hidden;
+}
+
+.collection-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3.5px;
+  border-radius: 0 4px 4px 0;
+  background: var(--col-color, var(--accent));
+}
+
+.collection-card:hover {
+  border-color: color-mix(in srgb, var(--col-color, var(--accent)) 55%, var(--border));
+}
+
+.collection-icon-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--col-color, var(--accent)) 14%, transparent);
+  color: var(--col-color, var(--accent));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.collection-icon-badge:hover {
+  background: color-mix(in srgb, var(--col-color, var(--accent)) 22%, transparent);
+  transform: scale(1.06);
+}
+
+.collection-icon-badge .svg-icon {
+  width: 17px;
+  height: 17px;
+}
+
+/* 合集右侧 Favicon 叠放预览 */
+.collection-preview {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  transition: opacity 0.14s ease;
+}
+
+.collection-card:hover .collection-preview,
+.collection-card:focus-within .collection-preview {
+  opacity: 0;
+}
+
+.favicon-stack {
+  display: flex;
+  align-items: center;
+  padding-left: 5px;
+}
+
+.mini-favicon-ring {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1.5px solid var(--card-bg);
+  margin-left: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.mini-favicon-ring:first-child {
+  margin-left: 0;
+}
+
+.mini-favicon-ring img {
+  width: 13px;
+  height: 13px;
+  object-fit: contain;
+  border-radius: 2px;
+}
+
+.chevron-icon {
+  width: 15px;
+  height: 15px;
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+/* 网页卡片专属 Favicon 样式 */
+.item-card {
+  padding: 9px 11px;
+}
+
+.item-card:hover .favicon-box {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+
+.favicon-box {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 5%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.favicon-img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  border-radius: 2px;
+}
+
+.favicon-fallback {
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+}
+
+/* 卡片中部文字区 */
 .card-info {
   min-width: 0;
   flex: 1;
@@ -148,9 +448,15 @@ button:hover {
 
 .card-title {
   font-weight: 500;
+  font-size: 13.5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.collection-card .card-title {
+  font-weight: 600;
+  font-size: 14px;
 }
 
 .card-sub {
@@ -160,24 +466,115 @@ button:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
-.delete-btn {
+/* 悬浮渐显操作栏 */
+.card-actions {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%) translateX(4px);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--card-bg) 94%, transparent);
+  backdrop-filter: blur(6px);
+  box-shadow: -8px 0 12px var(--card-bg);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.card:hover .card-actions,
+.card:focus-within .card-actions {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+  pointer-events: auto;
+}
+
+.action-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-muted);
-  padding: 2px 6px;
-  font-size: 16px;
-  line-height: 1;
 }
 
-.delete-btn:hover {
+.action-btn .svg-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.action-btn:hover {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+}
+
+.action-btn.copied {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.action-btn.danger:hover {
   background: var(--danger-bg);
   color: var(--danger-text);
 }
 
-.empty-tip {
+/* 空状态视觉升级 */
+.empty-state {
+  margin-top: 12px;
+  padding: 30px 16px;
+  border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--border) 85%, transparent);
+  background: color-mix(in srgb, var(--card-bg) 50%, transparent);
   text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.empty-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+
+.empty-icon .svg-icon {
+  width: 19px;
+  height: 19px;
+}
+
+.empty-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.empty-desc {
+  font-size: 12px;
   color: var(--text-muted);
-  padding: 24px 0;
-  font-size: 13px;
+  max-width: 210px;
+  line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
