@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "简易集锦",
-  "version": "1.1",
+  "version": "1.2",
   "description": "类似 Edge 集锦的侧边栏网页合集工具",
   "icons": {
     "48": "icon.png",
@@ -20,6 +20,15 @@
   },
   "background": {
     "scripts": ["background.js"]
+  },
+  "commands": {
+    "open-tab-switcher": {
+      "suggested_key": {
+        "default": "Alt+Shift+T",
+        "mac": "MacCtrl+Shift+T"
+      },
+      "description": "在侧边栏打开所有标签页列表"
+    }
   },
   "browser_specific_settings": {
     "gecko": {

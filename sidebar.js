@@ -7,24 +7,7 @@ const COLLECTION_COLORS = [
   "#ec4899"  // 玫瑰粉
 ];
 
-let collections = [];
-let currentCollectionId = null;
-let selectedColorIndex = 0;
-
-const listView = document.getElementById("list-view");
-const detailView = document.getElementById("detail-view");
-const newForm = document.getElementById("new-collection-form");
-const nameInput = document.getElementById("collection-name-input");
-const newColorBtn = document.getElementById("new-color-btn");
-const collectionsCountBadge = document.getElementById("collections-count-badge");
-const collectionsContainer = document.getElementById("collections-container");
-const currentTitle = document.getElementById("current-collection-title");
-const detailColorDot = document.getElementById("detail-color-dot");
-const itemsCountBadge = document.getElementById("items-count-badge");
-const itemsContainer = document.getElementById("items-container");
-const backBtn = document.getElementById("back-btn");
-const addCurrentTabBtn = document.getElementById("add-current-tab-btn");
-
+const PENDING_VIEW_KEY = "pendingSidebarView";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 // 线性 SVG 图标路径定义（纯 DOM 构建，符合扩展 CSP 与安全规范）
@@ -55,10 +38,82 @@ const ICON_DEFS = {
   bookmarkPlus: [
     ["path", { d: "M19 21l-7-4.5L5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16Z" }],
     ["path", { d: "M12 8v6M9 11h6" }]
+  ],
+  close: [
+    ["path", { d: "M18 6 6 18M6 6l12 12" }]
+  ],
+  pin: [
+    ["path", { d: "M12 17v5" }],
+    ["path", { d: "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 1 1 0 0 0 1-1V4a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1 1 1 0 0 1 1 1Z" }]
+  ],
+  volume: [
+    ["path", { d: "M11 5 6 9H2v6h4l5 4V5Z" }],
+    ["path", { d: "M15.54 8.46a5 5 0 0 1 0 7.07" }],
+    ["path", { d: "M19.07 4.93a10 10 0 0 1 0 14.14" }]
+  ],
+  volumeOff: [
+    ["path", { d: "M11 5 6 9H2v6h4l5 4V5Z" }],
+    ["path", { d: "m22 9-6 6M16 9l6 6" }]
+  ],
+  search: [
+    ["circle", { cx: "11", cy: "11", r: "7.5" }],
+    ["path", { d: "m20 20-3.8-3.8" }]
+  ],
+  tabs: [
+    ["rect", { x: "3", y: "4", width: "18", height: "16", rx: "2.5" }],
+    ["path", { d: "M3 9.5h18" }],
+    ["path", { d: "M9 4v5.5" }]
   ]
 };
 
-function createSvgIcon(name, extraClass = "svg-icon") {
+// 状态
+let activeMode = "collections"; // "collections" | "tabs"
+let collections = [];
+let currentCollectionId = null;
+let selectedColorIndex = 0;
+
+let currentWindowId = null;
+let openTabs = [];
+let filteredTabs = [];
+let selectedTabId = null;
+let hasInitializedTabSelection = false;
+let tabsRefreshTimer = null;
+
+// DOM 引用
+const navCollectionsBtn = document.getElementById("nav-collections-btn");
+const navTabsBtn = document.getElementById("nav-tabs-btn");
+const collectionsCountBadge = document.getElementById("collections-count-badge");
+const tabsCountBadge = document.getElementById("tabs-count-badge");
+
+const listToolbar = document.getElementById("list-toolbar");
+const detailToolbar = document.getElementById("detail-toolbar");
+const tabsToolbar = document.getElementById("tabs-toolbar");
+
+const listView = document.getElementById("list-view");
+const detailView = document.getElementById("detail-view");
+const tabsView = document.getElementById("tabs-view");
+
+const newForm = document.getElementById("new-collection-form");
+const nameInput = document.getElementById("collection-name-input");
+const newColorBtn = document.getElementById("new-color-btn");
+const collectionsContainer = document.getElementById("collections-container");
+
+const currentTitle = document.getElementById("current-collection-title");
+const detailColorDot = document.getElementById("detail-color-dot");
+const itemsCountBadge = document.getElementById("items-count-badge");
+const itemsContainer = document.getElementById("items-container");
+const backBtn = document.getElementById("back-btn");
+const addCurrentTabBtn = document.getElementById("add-current-tab-btn");
+
+const tabSearchInput = document.getElementById("tab-search-input");
+const clearSearchBtn = document.getElementById("clear-search-btn");
+const tabsContainer = document.getElementById("tabs-container");
+
+function getSessionStorage() {
+  return browser.storage.session || browser.storage.local;
+}
+
+function createSvgIcon(name, extraClass = "svg-icon", titleText = "") {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("fill", "none");
@@ -66,7 +121,13 @@ function createSvgIcon(name, extraClass = "svg-icon") {
   svg.setAttribute("stroke-width", "1.9");
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("aria-hidden", "true");
+  if (titleText) {
+    const titleEl = document.createElementNS(SVG_NS, "title");
+    titleEl.textContent = titleText;
+    svg.appendChild(titleEl);
+  } else {
+    svg.setAttribute("aria-hidden", "true");
+  }
   if (extraClass) {
     svg.setAttribute("class", extraClass);
   }
@@ -112,6 +173,22 @@ function formatDomain(rawUrl) {
   }
 }
 
+function formatTabSubtitle(rawUrl) {
+  if (!rawUrl) return "";
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      const host = parsed.hostname.replace(/^www\./i, "");
+      const path =
+        parsed.pathname && parsed.pathname !== "/" ? parsed.pathname : "";
+      return `${host}${path}`;
+    }
+    return rawUrl;
+  } catch {
+    return rawUrl;
+  }
+}
+
 function playViewTransition(viewEl, animClass) {
   viewEl.classList.remove("view-enter-right", "view-enter-left");
   void viewEl.offsetWidth;
@@ -143,38 +220,101 @@ function createEmptyState(iconName, titleText, descText) {
   return wrap;
 }
 
-// 读取本地存储
-async function loadData() {
-  const data = await browser.storage.local.get("collections");
-  collections = data.collections || [];
-  if (currentCollectionId) {
-    const exists = collections.some((c) => c.id === currentCollectionId);
-    if (exists) {
-      renderItems();
-      return;
-    }
-    currentCollectionId = null;
-    detailView.classList.add("hidden");
-    listView.classList.remove("hidden");
-  }
-  renderCollections();
+// 统一同步顶部切换按钮、工具栏与主视图显隐
+function syncVisibleView() {
+  const isTabs = activeMode === "tabs";
+  const isDetail = !isTabs && currentCollectionId !== null;
+  const isList = !isTabs && currentCollectionId === null;
+
+  navCollectionsBtn.classList.toggle("is-active", !isTabs);
+  navCollectionsBtn.setAttribute("aria-selected", !isTabs ? "true" : "false");
+  navTabsBtn.classList.toggle("is-active", isTabs);
+  navTabsBtn.setAttribute("aria-selected", isTabs ? "true" : "false");
+
+  listToolbar.classList.toggle("hidden", !isList);
+  listView.classList.toggle("hidden", !isList);
+
+  detailToolbar.classList.toggle("hidden", !isDetail);
+  detailView.classList.toggle("hidden", !isDetail);
+
+  tabsToolbar.classList.toggle("hidden", !isTabs);
+  tabsView.classList.toggle("hidden", !isTabs);
 }
 
-// 保存到本地存储
-async function saveData() {
+function switchMode(mode, { focusSearch = false, animate = true } = {}) {
+  const prevMode = activeMode;
+  activeMode = mode;
+  syncVisibleView();
+
+  if (mode === "tabs") {
+    loadOpenTabs({ scrollSelected: true });
+    if (animate && prevMode !== "tabs") {
+      playViewTransition(tabsView, "view-enter-right");
+    }
+    if (focusSearch) {
+      requestAnimationFrame(() => {
+        tabSearchInput.focus();
+        tabSearchInput.select();
+      });
+    }
+  } else {
+    if (currentCollectionId) {
+      renderItems();
+      if (animate && prevMode !== "collections") {
+        playViewTransition(detailView, "view-enter-left");
+      }
+    } else {
+      renderCollections();
+      if (animate && prevMode !== "collections") {
+        playViewTransition(listView, "view-enter-left");
+      }
+    }
+  }
+}
+
+// ========================
+// 集锦功能
+// ========================
+
+async function loadCollectionsData() {
+  const data = await browser.storage.local.get("collections");
+  collections = data.collections || [];
+
+  if (
+    currentCollectionId &&
+    !collections.some((c) => c.id === currentCollectionId)
+  ) {
+    currentCollectionId = null;
+  }
+
+  updateCollectionsCountBadge();
+  syncVisibleView();
+
+  if (activeMode === "collections") {
+    if (currentCollectionId) {
+      renderItems();
+    } else {
+      renderCollections();
+    }
+  }
+}
+
+async function saveCollectionsData() {
   await browser.storage.local.set({ collections });
 }
 
-// 渲染合集列表
-function renderCollections() {
-  collectionsContainer.textContent = "";
-
+function updateCollectionsCountBadge() {
   if (collections.length > 0) {
     collectionsCountBadge.textContent = `${collections.length}`;
     collectionsCountBadge.classList.remove("hidden");
   } else {
     collectionsCountBadge.classList.add("hidden");
   }
+}
+
+function renderCollections() {
+  collectionsContainer.textContent = "";
+  updateCollectionsCountBadge();
 
   if (collections.length === 0) {
     collectionsContainer.appendChild(
@@ -195,7 +335,6 @@ function renderCollections() {
     card.style.setProperty("--col-color", colColor);
     card.addEventListener("click", () => openCollection(col.id));
 
-    // 左侧主题色文件夹徽章（点击可快捷切换合集颜色）
     const iconBadge = document.createElement("button");
     iconBadge.type = "button";
     iconBadge.className = "collection-icon-badge";
@@ -207,7 +346,7 @@ function renderCollections() {
       const nextColor =
         COLLECTION_COLORS[(curIdx + 1) % COLLECTION_COLORS.length];
       col.color = nextColor;
-      await saveData();
+      await saveCollectionsData();
       renderCollections();
     });
 
@@ -224,7 +363,6 @@ function renderCollections() {
 
     info.append(title, sub);
 
-    // 右侧前 3 个网页的 Favicon 微缩叠放预览
     const preview = document.createElement("div");
     preview.className = "collection-preview";
 
@@ -256,7 +394,6 @@ function renderCollections() {
     }
     preview.appendChild(createSvgIcon("chevronRight", "chevron-icon"));
 
-    // 悬停渐显操作栏
     const actions = document.createElement("div");
     actions.className = "card-actions";
 
@@ -269,7 +406,7 @@ function renderCollections() {
     delBtn.addEventListener("click", async (e) => {
       e.stopPropagation();
       collections = collections.filter((c) => c.id !== col.id);
-      await saveData();
+      await saveCollectionsData();
       renderCollections();
     });
 
@@ -279,16 +416,14 @@ function renderCollections() {
   });
 }
 
-// 进入某个合集
 function openCollection(id) {
   currentCollectionId = id;
-  listView.classList.add("hidden");
-  detailView.classList.remove("hidden");
+  activeMode = "collections";
+  syncVisibleView();
   renderItems();
   playViewTransition(detailView, "view-enter-right");
 }
 
-// 渲染合集内的网页
 function renderItems() {
   const colIndex = collections.findIndex((c) => c.id === currentCollectionId);
   const col = collections[colIndex];
@@ -320,7 +455,6 @@ function renderItems() {
       browser.tabs.create({ url: item.url });
     });
 
-    // 左侧网站图标容器（带失败回退地球图标）
     const favBox = document.createElement("div");
     favBox.className = "favicon-box";
 
@@ -351,7 +485,6 @@ function renderItems() {
 
     info.append(title, sub);
 
-    // 悬停渐显操作栏（复制链接 + 移除网页）
     const actions = document.createElement("div");
     actions.className = "card-actions";
 
@@ -387,7 +520,7 @@ function renderItems() {
     delBtn.addEventListener("click", async (e) => {
       e.stopPropagation();
       col.items = col.items.filter((i) => i.id !== item.id);
-      await saveData();
+      await saveCollectionsData();
       renderItems();
     });
 
@@ -397,14 +530,391 @@ function renderItems() {
   });
 }
 
-// 切换新合集预设主题色
+// ========================
+// 所有标签页管理功能
+// ========================
+
+function getOrderedWindowIds(tabs) {
+  const windowIds = [];
+  const seen = new Set();
+
+  if (
+    currentWindowId !== null &&
+    tabs.some((tab) => tab.windowId === currentWindowId)
+  ) {
+    windowIds.push(currentWindowId);
+    seen.add(currentWindowId);
+  }
+
+  tabs.forEach((tab) => {
+    if (!seen.has(tab.windowId)) {
+      seen.add(tab.windowId);
+      windowIds.push(tab.windowId);
+    }
+  });
+
+  return windowIds;
+}
+
+function applyTabFilter() {
+  const rawQuery = tabSearchInput.value.trim().toLowerCase();
+  clearSearchBtn.classList.toggle("hidden", tabSearchInput.value.length === 0);
+
+  if (!rawQuery) {
+    filteredTabs = [...openTabs];
+  } else {
+    const keywords = rawQuery.split(/\s+/).filter(Boolean);
+    filteredTabs = openTabs.filter((tab) => {
+      const haystack = `${tab.title || ""} ${tab.url || ""}`.toLowerCase();
+      return keywords.every((kw) => haystack.includes(kw));
+    });
+  }
+
+  if (filteredTabs.length === 0) {
+    selectedTabId = null;
+    return;
+  }
+
+  const stillExists = filteredTabs.some((tab) => tab.id === selectedTabId);
+  if (!stillExists) {
+    if (!hasInitializedTabSelection) {
+      const activeTab =
+        filteredTabs.find(
+          (tab) => tab.windowId === currentWindowId && tab.active
+        ) || filteredTabs.find((tab) => tab.active);
+      selectedTabId = activeTab ? activeTab.id : filteredTabs[0].id;
+    } else {
+      selectedTabId = filteredTabs[0].id;
+    }
+  }
+  hasInitializedTabSelection = true;
+}
+
+function updateTabsCountBadge() {
+  tabsCountBadge.textContent = `${openTabs.length}`;
+}
+
+function createOpenTabCard(tab) {
+  const isSelected = tab.id === selectedTabId;
+  const isActiveInWindow = Boolean(tab.active);
+
+  const card = document.createElement("div");
+  card.className = "card item-card tab-card";
+  card.dataset.tabId = String(tab.id);
+  card.setAttribute("role", "option");
+  card.setAttribute("aria-selected", isSelected ? "true" : "false");
+  card.title = `${tab.title || "无标题标签页"}\n${tab.url || ""}`;
+
+  if (isSelected) {
+    card.classList.add("is-selected");
+  }
+  if (isActiveInWindow) {
+    card.classList.add("is-active-tab");
+  }
+
+  card.addEventListener("click", () => {
+    switchToTab(tab);
+  });
+
+  card.addEventListener("mousedown", (e) => {
+    if (e.button === 1) {
+      e.preventDefault();
+    }
+  });
+  card.addEventListener("auxclick", (e) => {
+    if (e.button === 1) {
+      e.preventDefault();
+      closeOpenTab(tab);
+    }
+  });
+
+  const favBox = document.createElement("div");
+  favBox.className = "favicon-box";
+
+  if (isLoadableFavicon(tab.favIconUrl)) {
+    const img = document.createElement("img");
+    img.className = "favicon-img";
+    img.src = tab.favIconUrl;
+    img.alt = "";
+    img.addEventListener("error", () => {
+      favBox.textContent = "";
+      favBox.appendChild(createSvgIcon("globe", "favicon-fallback"));
+    });
+    favBox.appendChild(img);
+  } else {
+    favBox.appendChild(createSvgIcon("globe", "favicon-fallback"));
+  }
+
+  const info = document.createElement("div");
+  info.className = "card-info";
+
+  const titleRow = document.createElement("div");
+  titleRow.className = "tab-title-row";
+
+  const title = document.createElement("div");
+  title.className = "card-title";
+  title.textContent = tab.title || tab.url || "无标题标签页";
+  titleRow.appendChild(title);
+
+  const badges = document.createElement("div");
+  badges.className = "tab-badges";
+
+  if (tab.pinned) {
+    badges.appendChild(createSvgIcon("pin", "status-icon", "已固定标签页"));
+  }
+
+  if (tab.mutedInfo && tab.mutedInfo.muted) {
+    badges.appendChild(createSvgIcon("volumeOff", "status-icon", "已静音"));
+  } else if (tab.audible) {
+    badges.appendChild(
+      createSvgIcon("volume", "status-icon audible", "正在播放声音")
+    );
+  }
+
+  if (tab.incognito) {
+    const privBadge = document.createElement("span");
+    privBadge.className = "status-pill private";
+    privBadge.textContent = "隐私";
+    badges.appendChild(privBadge);
+  }
+
+  if (isActiveInWindow) {
+    const activeBadge = document.createElement("span");
+    activeBadge.className = "status-pill active";
+    activeBadge.textContent = "当前";
+    badges.appendChild(activeBadge);
+  }
+
+  if (badges.childElementCount > 0) {
+    titleRow.appendChild(badges);
+  }
+
+  const sub = document.createElement("div");
+  sub.className = "card-sub";
+  sub.textContent = formatTabSubtitle(tab.url);
+
+  info.append(titleRow, sub);
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "close-tab-btn";
+  closeBtn.title = "关闭标签页";
+  closeBtn.setAttribute("aria-label", `关闭 ${tab.title || "标签页"}`);
+  closeBtn.appendChild(createSvgIcon("close"));
+  closeBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeOpenTab(tab);
+  });
+
+  card.append(favBox, info, closeBtn);
+  return card;
+}
+
+function renderOpenTabs({ scrollSelected = false } = {}) {
+  applyTabFilter();
+  updateTabsCountBadge();
+  tabsContainer.textContent = "";
+
+  if (openTabs.length === 0) {
+    tabsContainer.appendChild(
+      createEmptyState(
+        "tabs",
+        "当前没有打开的标签页",
+        "打开任意网页后，这里会实时显示全部标签页"
+      )
+    );
+    return;
+  }
+
+  if (filteredTabs.length === 0) {
+    tabsContainer.appendChild(
+      createEmptyState(
+        "search",
+        "没有找到匹配的标签页",
+        "试试更换关键词，或按 Esc 清空当前搜索"
+      )
+    );
+    return;
+  }
+
+  const allWindowIds = getOrderedWindowIds(openTabs);
+  const visibleWindowIds = getOrderedWindowIds(filteredTabs);
+  const showWindowHeaders = allWindowIds.length > 1;
+
+  if (!showWindowHeaders) {
+    filteredTabs.forEach((tab) => {
+      tabsContainer.appendChild(createOpenTabCard(tab));
+    });
+  } else {
+    visibleWindowIds.forEach((winId) => {
+      const groupTabs = filteredTabs.filter((tab) => tab.windowId === winId);
+      if (groupTabs.length === 0) return;
+
+      const winNumber = allWindowIds.indexOf(winId) + 1;
+      const group = document.createElement("section");
+      group.className = "window-group";
+
+      const header = document.createElement("div");
+      header.className = "window-header";
+
+      const headerTitle = document.createElement("div");
+      headerTitle.className = "window-header-title";
+
+      const dot = document.createElement("span");
+      dot.className =
+        winId === currentWindowId ? "window-dot current" : "window-dot";
+
+      const label = document.createElement("span");
+      const isPrivateWin = groupTabs.some((t) => t.incognito);
+      if (winId === currentWindowId) {
+        label.textContent = isPrivateWin ? "当前隐私窗口" : "当前窗口";
+      } else {
+        label.textContent = isPrivateWin
+          ? `隐私窗口 ${winNumber}`
+          : `窗口 ${winNumber}`;
+      }
+
+      headerTitle.append(dot, label);
+
+      const countText = document.createElement("span");
+      countText.textContent = `${groupTabs.length} 个`;
+
+      header.append(headerTitle, countText);
+      group.appendChild(header);
+
+      groupTabs.forEach((tab) => {
+        group.appendChild(createOpenTabCard(tab));
+      });
+
+      tabsContainer.appendChild(group);
+    });
+  }
+
+  if (scrollSelected) {
+    scrollSelectedTabIntoView();
+  }
+}
+
+function updateTabSelectionClasses() {
+  const cards = tabsContainer.querySelectorAll(".tab-card");
+  cards.forEach((card) => {
+    const isSelected = Number(card.dataset.tabId) === selectedTabId;
+    card.classList.toggle("is-selected", isSelected);
+    card.setAttribute("aria-selected", isSelected ? "true" : "false");
+  });
+}
+
+function scrollSelectedTabIntoView() {
+  if (selectedTabId === null) return;
+  const el = tabsContainer.querySelector(
+    `.tab-card[data-tab-id="${selectedTabId}"]`
+  );
+  if (el) {
+    el.scrollIntoView({ block: "nearest" });
+  }
+}
+
+function moveTabSelection(delta) {
+  if (filteredTabs.length === 0) return;
+  const currentIdx = filteredTabs.findIndex((tab) => tab.id === selectedTabId);
+  let nextIdx;
+  if (currentIdx === -1) {
+    nextIdx = delta > 0 ? 0 : filteredTabs.length - 1;
+  } else {
+    nextIdx = (currentIdx + delta + filteredTabs.length) % filteredTabs.length;
+  }
+  selectedTabId = filteredTabs[nextIdx].id;
+  updateTabSelectionClasses();
+  scrollSelectedTabIntoView();
+}
+
+async function loadOpenTabs({ scrollSelected = false } = {}) {
+  const tabs = await browser.tabs.query({});
+  const windowOrder = getOrderedWindowIds(tabs);
+  const windowRank = new Map(windowOrder.map((id, i) => [id, i]));
+
+  tabs.sort((a, b) => {
+    const rankDiff =
+      (windowRank.get(a.windowId) ?? 999) - (windowRank.get(b.windowId) ?? 999);
+    if (rankDiff !== 0) return rankDiff;
+    return a.index - b.index;
+  });
+
+  openTabs = tabs;
+  updateTabsCountBadge();
+
+  if (activeMode === "tabs") {
+    renderOpenTabs({ scrollSelected });
+  }
+}
+
+function scheduleTabsRefresh() {
+  if (tabsRefreshTimer !== null) {
+    clearTimeout(tabsRefreshTimer);
+  }
+  tabsRefreshTimer = setTimeout(() => {
+    tabsRefreshTimer = null;
+    loadOpenTabs();
+  }, 40);
+}
+
+async function switchToTab(tab) {
+  selectedTabId = tab.id;
+  try {
+    await browser.tabs.update(tab.id, { active: true });
+    if (tab.windowId !== currentWindowId) {
+      await browser.windows.update(tab.windowId, { focused: true });
+    }
+  } catch {
+    // 标签页可能已被关闭
+  }
+  await loadOpenTabs();
+}
+
+async function closeOpenTab(tab) {
+  if (tab.id === selectedTabId) {
+    const idx = filteredTabs.findIndex((t) => t.id === tab.id);
+    if (idx !== -1) {
+      const nextTab = filteredTabs[idx + 1] || filteredTabs[idx - 1] || null;
+      selectedTabId = nextTab ? nextTab.id : null;
+    }
+  }
+
+  try {
+    await browser.tabs.remove(tab.id);
+  } catch {
+    // 标签页可能已被关闭
+  }
+
+  openTabs = openTabs.filter((t) => t.id !== tab.id);
+  renderOpenTabs({ scrollSelected: true });
+}
+
+// ========================
+// 事件绑定
+// ========================
+
+navCollectionsBtn.addEventListener("click", () => {
+  if (activeMode === "collections" && currentCollectionId !== null) {
+    currentCollectionId = null;
+    syncVisibleView();
+    renderCollections();
+    playViewTransition(listView, "view-enter-left");
+    return;
+  }
+  switchMode("collections");
+});
+
+navTabsBtn.addEventListener("click", () => {
+  switchMode("tabs", { focusSearch: true });
+});
+
 newColorBtn.addEventListener("click", () => {
   selectedColorIndex = (selectedColorIndex + 1) % COLLECTION_COLORS.length;
   updateSelectedColorDot();
   nameInput.focus();
 });
 
-// 新建合集
 newForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const name = nameInput.value.trim();
@@ -422,11 +932,10 @@ newForm.addEventListener("submit", async (e) => {
   updateSelectedColorDot();
 
   nameInput.value = "";
-  await saveData();
+  await saveCollectionsData();
   renderCollections();
 });
 
-// 添加当前激活标签页
 addCurrentTabBtn.addEventListener("click", async () => {
   const col = collections.find((c) => c.id === currentCollectionId);
   if (!col) return;
@@ -445,37 +954,192 @@ addCurrentTabBtn.addEventListener("click", async () => {
       ? activeTab.favIconUrl
       : ""
   });
-  await saveData();
+  await saveCollectionsData();
   renderItems();
 });
 
-// 返回列表
 backBtn.addEventListener("click", () => {
   currentCollectionId = null;
-  detailView.classList.add("hidden");
-  listView.classList.remove("hidden");
+  syncVisibleView();
   renderCollections();
   playViewTransition(listView, "view-enter-left");
 });
 
-// 多窗口侧边栏数据实时同步
+// 标签页搜索与键盘操作
+tabSearchInput.addEventListener("input", () => {
+  renderOpenTabs({ scrollSelected: true });
+});
+
+clearSearchBtn.addEventListener("click", () => {
+  tabSearchInput.value = "";
+  renderOpenTabs({ scrollSelected: true });
+  tabSearchInput.focus();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (activeMode !== "tabs") return;
+  if (e.isComposing || e.keyCode === 229) return;
+
+  if (e.key === "ArrowDown") {
+    e.preventDefault();
+    moveTabSelection(1);
+    return;
+  }
+
+  if (e.key === "ArrowUp") {
+    e.preventDefault();
+    moveTabSelection(-1);
+    return;
+  }
+
+  if (e.key === "Enter") {
+    const target = filteredTabs.find((t) => t.id === selectedTabId);
+    if (target) {
+      e.preventDefault();
+      switchToTab(target);
+    }
+    return;
+  }
+
+  if (
+    (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyW") ||
+    (e.shiftKey && e.key === "Delete")
+  ) {
+    const target = filteredTabs.find((t) => t.id === selectedTabId);
+    if (target) {
+      e.preventDefault();
+      closeOpenTab(target);
+    }
+    return;
+  }
+
+  if (e.key === "Escape" && tabSearchInput.value.length > 0) {
+    e.preventDefault();
+    tabSearchInput.value = "";
+    renderOpenTabs({ scrollSelected: true });
+    tabSearchInput.focus();
+    return;
+  }
+
+  if (
+    document.activeElement !== tabSearchInput &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.altKey &&
+    e.key.length === 1
+  ) {
+    tabSearchInput.focus();
+  }
+});
+
+// 监听来自 background.js 的快捷键直达消息
+browser.runtime.onMessage.addListener((message) => {
+  if (!message || message.type !== "switch-sidebar-view") return;
+  if (
+    message.windowId !== null &&
+    message.windowId !== undefined &&
+    currentWindowId !== null &&
+    message.windowId !== currentWindowId
+  ) {
+    return;
+  }
+
+  getSessionStorage().remove(PENDING_VIEW_KEY).catch(() => {});
+  if (message.view === "tabs") {
+    switchMode("tabs", { focusSearch: true, animate: activeMode !== "tabs" });
+  }
+});
+
+// 多窗口侧边栏集锦数据实时同步
 if (browser.storage && browser.storage.onChanged) {
   browser.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes.collections) {
       collections = changes.collections.newValue || [];
-      if (currentCollectionId) {
-        renderItems();
-      } else {
-        renderCollections();
+      if (
+        currentCollectionId &&
+        !collections.some((c) => c.id === currentCollectionId)
+      ) {
+        currentCollectionId = null;
+      }
+      updateCollectionsCountBadge();
+      if (activeMode === "collections") {
+        syncVisibleView();
+        if (currentCollectionId) {
+          renderItems();
+        } else {
+          renderCollections();
+        }
       }
     }
   });
 }
 
-updateSelectedColorDot();
-loadData();
+// 实时监听标签页变化
+function bindTabEvents() {
+  browser.tabs.onCreated.addListener(() => scheduleTabsRefresh());
+  browser.tabs.onRemoved.addListener(() => scheduleTabsRefresh());
+  browser.tabs.onUpdated.addListener((_tabId, changeInfo) => {
+    if (
+      "title" in changeInfo ||
+      "url" in changeInfo ||
+      "favIconUrl" in changeInfo ||
+      "pinned" in changeInfo ||
+      "audible" in changeInfo ||
+      "mutedInfo" in changeInfo
+    ) {
+      scheduleTabsRefresh();
+    }
+  });
+  browser.tabs.onMoved.addListener(() => scheduleTabsRefresh());
+  browser.tabs.onActivated.addListener(() => scheduleTabsRefresh());
+  browser.tabs.onAttached.addListener(() => scheduleTabsRefresh());
+  browser.tabs.onDetached.addListener(() => scheduleTabsRefresh());
+  browser.windows.onRemoved.addListener(() => scheduleTabsRefresh());
+}
 
+// 在“标签页”切换按钮 tooltip 中动态显示当前配置的快捷键
+async function initShortcutTooltip() {
+  if (!browser.commands || !browser.commands.getAll) return;
+  try {
+    const commands = await browser.commands.getAll();
+    const cmd = commands.find((c) => c.name === "open-tab-switcher");
+    if (cmd && cmd.shortcut) {
+      navTabsBtn.title = `所有标签页 (${cmd.shortcut})`;
+    }
+  } catch {
+    // 忽略异常
+  }
+}
+
+// 消费快捷键触发时写入的初始目标视图
+async function consumePendingView() {
+  try {
+    const data = await getSessionStorage().get(PENDING_VIEW_KEY);
+    const pending = data && data[PENDING_VIEW_KEY];
+    if (!pending || pending.view !== "tabs") return false;
+
+    const isFresh =
+      typeof pending.ts === "number" && Date.now() - pending.ts < 5000;
+    const isTargetWindow =
+      pending.windowId === null ||
+      pending.windowId === undefined ||
+      currentWindowId === null ||
+      pending.windowId === currentWindowId;
+
+    if (isFresh && isTargetWindow) {
+      await getSessionStorage().remove(PENDING_VIEW_KEY);
+      return true;
+    }
+  } catch {
+    // 忽略异常
+  }
+  return false;
+}
+
+// ========================
 // 同步 Firefox 当前全局主题配色
+// ========================
+
 function applyTheme(theme) {
   const root = document.documentElement;
   const c = theme && theme.colors;
@@ -508,7 +1172,6 @@ function applyTheme(theme) {
   setOrReset("--text", c.sidebar_text);
   setOrReset("--border", c.sidebar_border);
 
-  // 根据主题背景与文字颜色自动混合出层次分明的卡片底色与次要文字色
   if (c.sidebar && c.sidebar_text) {
     setOrReset("--card-bg", `color-mix(in srgb, ${c.sidebar} 92%, ${c.sidebar_text})`);
     setOrReset("--text-muted", `color-mix(in srgb, ${c.sidebar_text} 68%, ${c.sidebar})`);
@@ -521,7 +1184,6 @@ function applyTheme(theme) {
     setOrReset("--btn-secondary-hover", null);
   }
 
-  // 仅当主题同时提供高亮背景与高亮文字色时才覆盖主按钮，防止文字对比度异常
   if (c.sidebar_highlight && c.sidebar_highlight_text) {
     setOrReset("--accent", c.sidebar_highlight);
     setOrReset("--accent-hover", `color-mix(in srgb, ${c.sidebar_highlight} 88%, ${c.sidebar_highlight_text})`);
@@ -541,4 +1203,37 @@ async function initTheme() {
   });
 }
 
-initTheme();
+async function init() {
+  updateSelectedColorDot();
+
+  try {
+    const win = await browser.windows.getCurrent();
+    currentWindowId = win.id;
+  } catch {
+    currentWindowId = null;
+  }
+
+  const shouldOpenTabs = await consumePendingView();
+  if (shouldOpenTabs) {
+    activeMode = "tabs";
+  }
+
+  syncVisibleView();
+
+  await Promise.all([
+    initTheme(),
+    initShortcutTooltip(),
+    loadCollectionsData(),
+    loadOpenTabs({ scrollSelected: shouldOpenTabs })
+  ]);
+
+  bindTabEvents();
+
+  if (activeMode === "tabs") {
+    requestAnimationFrame(() => {
+      tabSearchInput.focus();
+    });
+  }
+}
+
+init();
