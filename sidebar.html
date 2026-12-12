@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="stylesheet" href="sidebar.css" />
+</head>
+<body>
+  <!-- 视图 1：合集列表 -->
+  <div id="list-view">
+    <div class="header">
+      <h2>集锦</h2>
+    </div>
+    <form id="new-collection-form" class="create-box">
+      <input
+        id="collection-name-input"
+        type="text"
+        placeholder="输入新合集名称..."
+        required
+      />
+      <button type="submit">新建</button>
+    </form>
+    <div id="collections-container" class="card-list"></div>
+  </div>
+
+  <!-- 视图 2：单个合集详情 -->
+  <div id="detail-view" class="hidden">
+    <div class="header detail-header">
+      <button id="back-btn" class="icon-btn" title="返回合集列表">← 返回</button>
+      <h2 id="current-collection-title"></h2>
+    </div>
+    <button id="add-current-tab-btn" class="primary-btn">
+      + 添加当前页面
+    </button>
+    <div id="items-container" class="card-list"></div>
+  </div>
+
+  <script src="sidebar.js"></script>
+</body>
+</html>
