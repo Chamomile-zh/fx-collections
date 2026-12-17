@@ -186,6 +186,35 @@ body {
   flex: 1;
 }
 
+.detail-title-wrap h2 {
+  cursor: text;
+}
+
+.detail-rename-btn {
+  flex-shrink: 0;
+}
+
+.rename-input {
+  width: 100%;
+  min-width: 0;
+  padding: 4px 8px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  outline: none;
+  user-select: text;
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.detail-rename-input {
+  flex: 1;
+  font-size: 14px;
+}
+
 .detail-color-dot {
   width: 8px;
   height: 8px;
@@ -392,6 +421,39 @@ button:active {
 
 .collection-card:hover {
   border-color: color-mix(in srgb, var(--col-color, var(--accent)) 55%, var(--border));
+}
+
+.collection-card.is-editing {
+  cursor: default;
+  transform: none;
+  border-color: color-mix(in srgb, var(--col-color, var(--accent)) 65%, var(--border));
+}
+
+.collection-card.is-editing:hover,
+.collection-card.is-editing:active {
+  transform: none;
+}
+
+.collection-card.is-editing .card-info {
+  padding-right: 58px;
+}
+
+.collection-card.is-editing .collection-preview {
+  display: none;
+}
+
+.collection-card.is-editing .card-actions {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+  pointer-events: auto;
+  box-shadow: none;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.action-btn.confirm:hover {
+  background: var(--success-bg);
+  color: var(--success-text);
 }
 
 .collection-icon-badge {

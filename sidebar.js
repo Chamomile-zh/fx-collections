@@ -35,6 +35,10 @@ const ICON_DEFS = {
     ["path", { d: "M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" }],
     ["path", { d: "M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3" }]
   ],
+  edit: [
+    ["path", { d: "M12 20h9" }],
+    ["path", { d: "M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" }]
+  ],
   bookmarkPlus: [
     ["path", { d: "M19 21l-7-4.5L5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16Z" }],
     ["path", { d: "M12 8v6M9 11h6" }]
@@ -71,6 +75,8 @@ let activeMode = "collections"; // "collections" | "tabs"
 let collections = [];
 let currentCollectionId = null;
 let selectedColorIndex = 0;
+let editingCollectionId = null;
+let isRenamingDetail = false;
 
 let currentWindowId = null;
 let openTabs = [];
@@ -100,6 +106,8 @@ const collectionsContainer = document.getElementById("collections-container");
 
 const currentTitle = document.getElementById("current-collection-title");
 const detailColorDot = document.getElementById("detail-color-dot");
+const detailRenameInput = document.getElementById("detail-rename-input");
+const detailRenameBtn = document.getElementById("detail-rename-btn");
 const itemsCountBadge = document.getElementById("items-count-badge");
 const itemsContainer = document.getElementById("items-container");
 const backBtn = document.getElementById("back-btn");
@@ -243,6 +251,8 @@ function syncVisibleView() {
 
 function switchMode(mode, { focusSearch = false, animate = true } = {}) {
   const prevMode = activeMode;
+  editingCollectionId = null;
+  resetDetailRenameUi();
   activeMode = mode;
   syncVisibleView();
 
@@ -303,6 +313,57 @@ async function saveCollectionsData() {
   await browser.storage.local.set({ collections });
 }
 
+async function renameCollection(id, rawName) {
+  const trimmed = typeof rawName === "string" ? rawName.trim() : "";
+  if (!trimmed) return false;
+
+  const col = collections.find((c) => c.id === id);
+  if (!col || col.name === trimmed) return false;
+
+  col.name = trimmed;
+  await saveCollectionsData();
+  return true;
+}
+
+function resetDetailRenameUi() {
+  isRenamingDetail = false;
+  detailRenameInput.classList.add("hidden");
+  currentTitle.classList.remove("hidden");
+  detailRenameBtn.classList.remove("hidden");
+  itemsCountBadge.classList.remove("hidden");
+}
+
+function startDetailRename() {
+  const col = collections.find((c) => c.id === currentCollectionId);
+  if (!col || isRenamingDetail) return;
+
+  isRenamingDetail = true;
+  detailRenameInput.value = col.name;
+  currentTitle.classList.add("hidden");
+  detailRenameBtn.classList.add("hidden");
+  itemsCountBadge.classList.add("hidden");
+  detailRenameInput.classList.remove("hidden");
+
+  requestAnimationFrame(() => {
+    detailRenameInput.focus();
+    detailRenameInput.select();
+  });
+}
+
+async function finishDetailRename(shouldSave) {
+  if (!isRenamingDetail) return;
+  const targetId = currentCollectionId;
+  const nextName = detailRenameInput.value;
+  resetDetailRenameUi();
+
+  if (shouldSave && targetId) {
+    const changed = await renameCollection(targetId, nextName);
+    if (changed) {
+      renderItems();
+    }
+  }
+}
+
 function updateCollectionsCountBadge() {
   if (collections.length > 0) {
     collectionsCountBadge.textContent = `${collections.length}`;
@@ -329,11 +390,16 @@ function renderCollections() {
 
   collections.forEach((col, index) => {
     const colColor = getCollectionColor(col, index);
+    const isEditing = editingCollectionId === col.id;
 
     const card = document.createElement("div");
-    card.className = "card collection-card";
+    card.className = isEditing
+      ? "card collection-card is-editing"
+      : "card collection-card";
     card.style.setProperty("--col-color", colColor);
-    card.addEventListener("click", () => openCollection(col.id));
+    if (!isEditing) {
+      card.addEventListener("click", () => openCollection(col.id));
+    }
 
     const iconBadge = document.createElement("button");
     iconBadge.type = "button";
@@ -353,13 +419,88 @@ function renderCollections() {
     const info = document.createElement("div");
     info.className = "card-info";
 
-    const title = document.createElement("div");
-    title.className = "card-title";
-    title.textContent = col.name;
-
     const sub = document.createElement("div");
     sub.className = "card-sub";
     sub.textContent = `${col.items.length} 个网页`;
+
+    const actions = document.createElement("div");
+    actions.className = "card-actions";
+
+    if (isEditing) {
+      const renameInput = document.createElement("input");
+      renameInput.type = "text";
+      renameInput.className = "rename-input";
+      renameInput.value = col.name;
+      renameInput.autocomplete = "off";
+      renameInput.setAttribute("aria-label", "重命名合集");
+
+      let finished = false;
+      const finishEdit = async (shouldSave) => {
+        if (finished) return;
+        finished = true;
+        const nextName = renameInput.value;
+        editingCollectionId = null;
+        if (shouldSave) {
+          await renameCollection(col.id, nextName);
+        }
+        renderCollections();
+      };
+
+      renameInput.addEventListener("click", (e) => e.stopPropagation());
+      renameInput.addEventListener("keydown", (e) => {
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === "Enter") {
+          e.preventDefault();
+          finishEdit(true);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          finishEdit(false);
+        }
+      });
+      renameInput.addEventListener("blur", () => {
+        finishEdit(true);
+      });
+
+      info.append(renameInput, sub);
+
+      const confirmBtn = document.createElement("button");
+      confirmBtn.type = "button";
+      confirmBtn.className = "action-btn confirm";
+      confirmBtn.title = "保存名称";
+      confirmBtn.setAttribute("aria-label", "保存名称");
+      confirmBtn.appendChild(createSvgIcon("check"));
+      confirmBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      confirmBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        finishEdit(true);
+      });
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "action-btn";
+      cancelBtn.title = "取消重命名";
+      cancelBtn.setAttribute("aria-label", "取消重命名");
+      cancelBtn.appendChild(createSvgIcon("close"));
+      cancelBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      cancelBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        finishEdit(false);
+      });
+
+      actions.append(confirmBtn, cancelBtn);
+      card.append(iconBadge, info, actions);
+      collectionsContainer.appendChild(card);
+
+      requestAnimationFrame(() => {
+        renameInput.focus();
+        renameInput.select();
+      });
+      return;
+    }
+
+    const title = document.createElement("div");
+    title.className = "card-title";
+    title.textContent = col.name;
 
     info.append(title, sub);
 
@@ -394,8 +535,17 @@ function renderCollections() {
     }
     preview.appendChild(createSvgIcon("chevronRight", "chevron-icon"));
 
-    const actions = document.createElement("div");
-    actions.className = "card-actions";
+    const renameBtn = document.createElement("button");
+    renameBtn.type = "button";
+    renameBtn.className = "action-btn";
+    renameBtn.title = "重命名合集";
+    renameBtn.setAttribute("aria-label", "重命名合集");
+    renameBtn.appendChild(createSvgIcon("edit"));
+    renameBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      editingCollectionId = col.id;
+      renderCollections();
+    });
 
     const delBtn = document.createElement("button");
     delBtn.type = "button";
@@ -410,13 +560,15 @@ function renderCollections() {
       renderCollections();
     });
 
-    actions.appendChild(delBtn);
+    actions.append(renameBtn, delBtn);
     card.append(iconBadge, info, preview, actions);
     collectionsContainer.appendChild(card);
   });
 }
 
 function openCollection(id) {
+  editingCollectionId = null;
+  resetDetailRenameUi();
   currentCollectionId = id;
   activeMode = "collections";
   syncVisibleView();
@@ -896,6 +1048,7 @@ async function closeOpenTab(tab) {
 
 navCollectionsBtn.addEventListener("click", () => {
   if (activeMode === "collections" && currentCollectionId !== null) {
+    resetDetailRenameUi();
     currentCollectionId = null;
     syncVisibleView();
     renderCollections();
@@ -959,10 +1112,34 @@ addCurrentTabBtn.addEventListener("click", async () => {
 });
 
 backBtn.addEventListener("click", () => {
+  resetDetailRenameUi();
   currentCollectionId = null;
   syncVisibleView();
   renderCollections();
   playViewTransition(listView, "view-enter-left");
+});
+
+detailRenameBtn.addEventListener("click", () => {
+  startDetailRename();
+});
+
+currentTitle.addEventListener("dblclick", () => {
+  startDetailRename();
+});
+
+detailRenameInput.addEventListener("keydown", (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === "Enter") {
+    e.preventDefault();
+    finishDetailRename(true);
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    finishDetailRename(false);
+  }
+});
+
+detailRenameInput.addEventListener("blur", () => {
+  finishDetailRename(true);
 });
 
 // 标签页搜索与键盘操作
@@ -1059,7 +1236,14 @@ if (browser.storage && browser.storage.onChanged) {
         currentCollectionId &&
         !collections.some((c) => c.id === currentCollectionId)
       ) {
+        resetDetailRenameUi();
         currentCollectionId = null;
+      }
+      if (
+        editingCollectionId &&
+        !collections.some((c) => c.id === editingCollectionId)
+      ) {
+        editingCollectionId = null;
       }
       updateCollectionsCountBadge();
       if (activeMode === "collections") {
