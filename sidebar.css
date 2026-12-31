@@ -337,6 +337,39 @@ button:active {
   background: var(--btn-secondary-hover);
 }
 
+button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* 导入导出快捷操作栏 */
+.data-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.secondary-btn {
+  width: 100%;
+  padding: 5.5px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  background: var(--btn-secondary);
+  color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+
+.secondary-btn:hover:not(:disabled) {
+  background: var(--btn-secondary-hover);
+}
+
+.secondary-btn .svg-icon {
+  width: 13.5px;
+  height: 13.5px;
+}
+
 /* 视图切换微动效 */
 @keyframes viewSlideInRight {
   from {
@@ -913,6 +946,50 @@ button:active {
 .close-tab-btn .svg-icon {
   width: 14px;
   height: 14px;
+}
+
+/* 底部状态提示条 */
+.toast-banner {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 14px;
+  z-index: 40;
+  padding: 8.5px 12px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--card-bg) 96%, var(--text));
+  color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: center;
+  line-height: 1.4;
+  pointer-events: none;
+  animation: toastFadeIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.toast-banner.is-success {
+  border-color: color-mix(in srgb, var(--success-text) 45%, var(--border));
+  background: color-mix(in srgb, var(--success-bg) 92%, var(--card-bg));
+  color: var(--success-text);
+}
+
+.toast-banner.is-error {
+  border-color: color-mix(in srgb, var(--danger-text) 45%, var(--border));
+  background: color-mix(in srgb, var(--danger-bg) 92%, var(--card-bg));
+  color: var(--danger-text);
+}
+
+@keyframes toastFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

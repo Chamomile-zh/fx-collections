@@ -102,7 +102,14 @@ const tabsView = document.getElementById("tabs-view");
 const newForm = document.getElementById("new-collection-form");
 const nameInput = document.getElementById("collection-name-input");
 const newColorBtn = document.getElementById("new-color-btn");
+const importCollectionsBtn = document.getElementById("import-collections-btn");
+const exportCollectionsBtn = document.getElementById("export-collections-btn");
+const importFileInput = document.getElementById("import-file-input");
+const toastBanner = document.getElementById("toast-banner");
 const collectionsContainer = document.getElementById("collections-container");
+
+let toastTimer = null;
+let uniqueIdSeq = 0;
 
 const currentTitle = document.getElementById("current-collection-title");
 const detailColorDot = document.getElementById("detail-color-dot");
@@ -370,6 +377,273 @@ function updateCollectionsCountBadge() {
     collectionsCountBadge.classList.remove("hidden");
   } else {
     collectionsCountBadge.classList.add("hidden");
+  }
+
+  if (exportCollectionsBtn) {
+    const isEmpty = collections.length === 0;
+    exportCollectionsBtn.disabled = isEmpty;
+    exportCollectionsBtn.title = isEmpty
+      ? "暂无可导出的合集"
+      : "将所有合集导出为 JSON 备份文件";
+  }
+}
+
+function showToast(message, type = "info", duration = 3000) {
+  if (!toastBanner) return;
+  if (toastTimer !== null) {
+    clearTimeout(toastTimer);
+    toastTimer = null;
+  }
+
+  toastBanner.textContent = message;
+  toastBanner.classList.remove("hidden", "is-success", "is-error");
+  if (type === "success") {
+    toastBanner.classList.add("is-success");
+  } else if (type === "error") {
+    toastBanner.classList.add("is-error");
+  }
+
+  toastTimer = setTimeout(() => {
+    toastBanner.classList.add("hidden");
+    toastTimer = null;
+  }, duration);
+}
+
+function generateUniqueId(usedIds) {
+  let candidate;
+  do {
+    uniqueIdSeq += 1;
+    candidate = `${Date.now()}-${uniqueIdSeq}`;
+  } while (usedIds.has(candidate));
+  usedIds.add(candidate);
+  return candidate;
+}
+
+function isValidHexColor(value) {
+  return (
+    typeof value === "string" &&
+    /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(
+      value.trim()
+    )
+  );
+}
+
+function isSafeItemUrl(rawUrl) {
+  if (typeof rawUrl !== "string") return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return !["javascript:", "vbscript:", "data:"].includes(parsed.protocol);
+  } catch {
+    return false;
+  }
+}
+
+function formatBackupFilename() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `collections-backup-${y}-${m}-${d}.json`;
+}
+
+function exportCollections() {
+  if (collections.length === 0) {
+    showToast("暂无可导出的合集", "info");
+    return;
+  }
+
+  const payload = {
+    app: "firefox-collections",
+    schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    collections
+  };
+
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: "application/json;charset=utf-8"
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = formatBackupFilename();
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+  const totalItems = collections.reduce(
+    (sum, col) => sum + (Array.isArray(col.items) ? col.items.length : 0),
+    0
+  );
+  showToast(
+    `已导出 ${collections.length} 个合集（共 ${totalItems} 个网页）`,
+    "success"
+  );
+}
+
+function normalizeImportedCollections(raw) {
+  const rawList = Array.isArray(raw)
+    ? raw
+    : raw && Array.isArray(raw.collections)
+      ? raw.collections
+      : null;
+
+  if (!rawList) return null;
+
+  const usedColIds = new Set(collections.map((c) => String(c.id)));
+  const usedItemIds = new Set();
+  collections.forEach((c) => {
+    (Array.isArray(c.items) ? c.items : []).forEach((item) => {
+      usedItemIds.add(String(item.id));
+    });
+  });
+
+  const normalized = [];
+  rawList.forEach((entry, index) => {
+    if (!entry || typeof entry !== "object") return;
+    const name = typeof entry.name === "string" ? entry.name.trim() : "";
+    if (!name) return;
+
+    const rawId =
+      entry.id !== undefined && entry.id !== null ? String(entry.id).trim() : "";
+    const id =
+      rawId && !usedColIds.has(rawId)
+        ? (usedColIds.add(rawId), rawId)
+        : generateUniqueId(usedColIds);
+
+    const color = isValidHexColor(entry.color)
+      ? entry.color.trim()
+      : COLLECTION_COLORS[index % COLLECTION_COLORS.length];
+
+    const rawItems = Array.isArray(entry.items) ? entry.items : [];
+    const items = [];
+    const seenUrls = new Set();
+
+    rawItems.forEach((item) => {
+      if (!item || typeof item !== "object") return;
+      if (!isSafeItemUrl(item.url)) return;
+      const itemUrl = item.url.trim();
+      if (seenUrls.has(itemUrl)) return;
+      seenUrls.add(itemUrl);
+
+      const rawItemId =
+        item.id !== undefined && item.id !== null
+          ? String(item.id).trim()
+          : "";
+      const itemId =
+        rawItemId && !usedItemIds.has(rawItemId)
+          ? (usedItemIds.add(rawItemId), rawItemId)
+          : generateUniqueId(usedItemIds);
+
+      const title =
+        typeof item.title === "string" && item.title.trim()
+          ? item.title.trim()
+          : itemUrl;
+
+      items.push({
+        id: itemId,
+        title,
+        url: itemUrl,
+        favIconUrl: isLoadableFavicon(item.favIconUrl) ? item.favIconUrl : ""
+      });
+    });
+
+    normalized.push({ id, name, color, items });
+  });
+
+  return normalized;
+}
+
+async function importCollectionsFromFile(file) {
+  if (!file) return;
+
+  let text;
+  try {
+    text = await file.text();
+  } catch {
+    showToast("导入失败：无法读取文件", "error");
+    return;
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    showToast("导入失败：不是有效的 JSON 文件", "error");
+    return;
+  }
+
+  const imported = normalizeImportedCollections(parsed);
+  if (!imported || imported.length === 0) {
+    showToast("导入失败：未找到有效的合集数据", "error");
+    return;
+  }
+
+  const existingByName = new Map(collections.map((c) => [c.name, c]));
+  let addedCollections = 0;
+  let mergedCollections = 0;
+  let addedItems = 0;
+  let skippedItems = 0;
+
+  imported.forEach((incoming) => {
+    const existing = existingByName.get(incoming.name);
+    if (existing) {
+      if (!Array.isArray(existing.items)) {
+        existing.items = [];
+      }
+      const existingUrls = new Set(existing.items.map((item) => item.url));
+      let addedToExisting = 0;
+
+      incoming.items.forEach((item) => {
+        if (existingUrls.has(item.url)) {
+          skippedItems += 1;
+          return;
+        }
+        existingUrls.add(item.url);
+        existing.items.push(item);
+        addedItems += 1;
+        addedToExisting += 1;
+      });
+
+      if (addedToExisting > 0) {
+        mergedCollections += 1;
+      }
+    } else {
+      collections.push(incoming);
+      existingByName.set(incoming.name, incoming);
+      addedCollections += 1;
+      addedItems += incoming.items.length;
+    }
+  });
+
+  if (addedCollections > 0 || mergedCollections > 0) {
+    await saveCollectionsData();
+    renderCollections();
+  }
+
+  if (addedCollections > 0 && mergedCollections > 0) {
+    showToast(
+      `新增 ${addedCollections} 个合集，合并 ${mergedCollections} 个，共导入 ${addedItems} 个网页`,
+      "success"
+    );
+  } else if (addedCollections > 0) {
+    showToast(
+      `已导入 ${addedCollections} 个合集（共 ${addedItems} 个网页）`,
+      "success"
+    );
+  } else if (mergedCollections > 0) {
+    const skipText = skippedItems > 0 ? `，跳过 ${skippedItems} 个重复` : "";
+    showToast(
+      `已合并 ${mergedCollections} 个合集，新增 ${addedItems} 个网页${skipText}`,
+      "success"
+    );
+  } else if (skippedItems > 0) {
+    showToast(`未发现新内容（已跳过 ${skippedItems} 个重复网页）`, "info");
+  } else {
+    showToast("未发现新内容（合集已存在）", "info");
   }
 }
 
@@ -1088,6 +1362,27 @@ newForm.addEventListener("submit", async (e) => {
   await saveCollectionsData();
   renderCollections();
 });
+
+if (exportCollectionsBtn) {
+  exportCollectionsBtn.addEventListener("click", () => {
+    exportCollections();
+  });
+}
+
+if (importCollectionsBtn && importFileInput) {
+  importCollectionsBtn.addEventListener("click", () => {
+    importFileInput.click();
+  });
+
+  importFileInput.addEventListener("change", async () => {
+    const [file] = importFileInput.files || [];
+    try {
+      await importCollectionsFromFile(file);
+    } finally {
+      importFileInput.value = "";
+    }
+  });
+}
 
 addCurrentTabBtn.addEventListener("click", async () => {
   const col = collections.find((c) => c.id === currentCollectionId);
